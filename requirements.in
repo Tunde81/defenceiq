@@ -1,0 +1,19 @@
+# DefenceIQ top-level dependencies, derived from an AST import scan of every .py file (2026-12-15).
+# Full, exact transitive pins live in requirements.lock (generated from this file in a clean
+# python:3.13.18-slim-bookworm container). Install from the lock, not from this file.
+#
+# import name            -> package
+Flask                    # flask
+Werkzeug                 # werkzeug (password hashing, ProxyFix)
+Flask-SQLAlchemy         # flask_sqlalchemy
+SQLAlchemy<2.1           # sqlalchemy (2.1 defaults to psycopg3; this app uses psycopg2 postgresql:// URLs)
+psycopg2-binary          # driver for postgresql:// URLs
+Flask-Login              # flask_login
+Flask-Mail               # flask_mail
+python-dotenv            # dotenv
+requests                 # requests (threat-intel feeds, Turnstile)
+reportlab                # reportlab (PDF reports, SAR)
+anthropic                # anthropic (AI risk scoring / SAR generator)
+Flask-Limiter            # rate limits (sign-up protection)
+redis                    # Flask-Limiter shared storage (RATELIMIT_STORAGE_URI)
+gunicorn                 # WSGI server

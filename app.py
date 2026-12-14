@@ -355,6 +355,7 @@ def api_index():
 
 @app.route('/health')
 def health():
+    """Container healthcheck: one SELECT 1, never rate limited (not exposed publicly at the proxy)."""
     try:
         db.session.execute(db.text('SELECT 1'))
         return jsonify({'status': 'ok', 'service': 'defenceiq', 'db': 'up'})

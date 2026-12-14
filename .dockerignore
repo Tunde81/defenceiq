@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+*.pyc
+__pycache__/
+venv/
+.venv/
+*.log
+*.bak
+compose*.yml
+secrets/
+static/reports/*
+Dockerfile
+.dockerignore
