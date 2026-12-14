@@ -155,7 +155,7 @@ def classify_with_ai(query, all_articles, api_key=None):
         r = requests.post('https://api.anthropic.com/v1/messages',
             headers={'x-api-key': api_key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'},
             json={
-                'model': 'claude-haiku-4-5-20251001',
+                'model': os.getenv('AI_MODEL_FAST', 'claude-haiku-5-5'),
                 'max_tokens': 300,
                 'messages': [{'role': 'user', 'content': f"""You are a financial crime compliance analyst.
 

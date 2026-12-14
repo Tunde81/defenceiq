@@ -21,7 +21,7 @@ def _call_claude(prompt, max_tokens=1200):
                 'content-type': 'application/json'
             },
             json={
-                'model': 'claude-haiku-4-5-20251001',
+                'model': os.getenv('AI_MODEL_FAST', 'claude-haiku-5-5'),
                 'max_tokens': max_tokens,
                 'messages': [{'role': 'user', 'content': prompt}]
             }, timeout=30)

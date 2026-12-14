@@ -163,6 +163,9 @@ def fromjson_filter(value):
 login_manager.login_view = 'login'
 
 ANTHROPIC_API_KEY      = os.getenv('ANTHROPIC_API_KEY')
+# Claude models, configurable without a code change (defaults = current generation)
+AI_MODEL_MAIN          = os.getenv('AI_MODEL_MAIN', 'claude-sonnet-5-5')
+AI_MODEL_FAST          = os.getenv('AI_MODEL_FAST', 'claude-haiku-5-5')
 STRIPE_SECRET_KEY      = os.getenv('STRIPE_SECRET_KEY')
 STRIPE_PUBLISHABLE_KEY = os.getenv('STRIPE_PUBLISHABLE_KEY')
 
@@ -467,7 +470,7 @@ Respond ONLY with valid JSON in this exact format:
   "recommended_actions": ["<action 1>", "<action 2>"]
 }}"""
         response = client.messages.create(
-            model="claude-sonnet-4-20250514",
+            model=AI_MODEL_MAIN,
             max_tokens=500,
             messages=[{"role": "user", "content": prompt}]
         )
@@ -481,7 +484,7 @@ Respond ONLY with valid JSON in this exact format:
             risk_level=result.get('risk_level'),
             reasoning=result.get('reasoning'),
             indicators=json.dumps(result.get('indicators', [])),
-            model_version='claude-sonnet-4'
+            model_version=AI_MODEL_MAIN
         )
         db.session.add(risk)
         db.session.commit()
