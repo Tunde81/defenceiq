@@ -17,6 +17,7 @@
                 {% endfor %}
             {% endwith %}
             <form method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="form-group">
                     <label class="form-label">Verification Code</label>
                     <input type="text" name="otp" class="form-control" placeholder="000000" maxlength="6" style="text-align:center;font-size:1.5rem;font-family:'JetBrains Mono',monospace;letter-spacing:.25em" required autofocus>
@@ -24,6 +25,7 @@
                 <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center">→ Verify & Activate</button>
             </form>
             <form method="POST" style="margin-top:.75rem">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="action" value="resend">
                 <button type="submit" class="btn" style="width:100%;justify-content:center">Send a new code</button>
             </form>

@@ -15,6 +15,7 @@
         {% endif %}
         {% if org.plan in ['professional', 'enterprise'] %}
         <form method="POST" action="{{ url_for('regenerate_api_key') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-primary btn-sm" onclick="return confirm('Regenerate API key? Old key will stop working.')">⌥ {{ 'Regenerate' if org.api_key else 'Generate' }} API Key</button>
         </form>
         {% else %}

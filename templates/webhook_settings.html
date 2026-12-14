@@ -6,6 +6,7 @@
     <div class="card">
         <div class="card-header"><span class="card-title">Add Webhook</span></div>
         <form method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="action" value="add">
             <div class="form-group">
                 <label class="form-label">Platform</label>
@@ -45,11 +46,13 @@
                     <td>
                         <div style="display:flex;gap:.35rem">
                             <form method="POST" style="display:inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" name="action" value="test">
                                 <input type="hidden" name="webhook_id" value="{{ wh.id }}">
                                 <button type="submit" class="btn btn-secondary btn-sm">Test</button>
                             </form>
                             <form method="POST" style="display:inline" onsubmit="return confirm('Remove webhook?')">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" name="action" value="delete">
                                 <input type="hidden" name="webhook_id" value="{{ wh.id }}">
                                 <button type="submit" class="btn btn-danger btn-sm">✕</button>

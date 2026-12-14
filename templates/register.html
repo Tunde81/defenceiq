@@ -20,6 +20,7 @@
             <div class="alert alert-error">Registration is temporarily unavailable. Please try again later.</div>
             {% endif %}
             <form method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
                 <div style="font-size:.68rem;font-weight:600;color:var(--cyan);text-transform:uppercase;letter-spacing:.12em;font-family:'JetBrains Mono',monospace;margin-bottom:.875rem">// Account Details</div>
                 <div class="form-grid">

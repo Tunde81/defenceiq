@@ -7,6 +7,7 @@
         <div class="card">
             <div class="card-header"><span class="card-title">◎ Scan Indicator</span></div>
             <form method="POST" action="{{ url_for('run_threat_scan') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="form-group">
                     <label class="form-label">Indicator Type</label>
                     <select name="indicator_type" class="form-control">

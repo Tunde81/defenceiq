@@ -19,6 +19,7 @@
   {% endwith %}
 
   <form method="POST" action="{{ url_for('aml_add') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;">
 
       <!-- Transaction details -->

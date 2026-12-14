@@ -9,6 +9,7 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from flask_mail import Mail, Message
 from flask_limiter import Limiter
+from flask_wtf.csrf import CSRFProtect, CSRFError
 from flask_limiter.util import get_remote_address
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -63,6 +64,27 @@ limiter = Limiter(
     storage_options={'socket_connect_timeout': 2, 'socket_timeout': 2} if _ratelimit_storage.startswith('redis') else {},
     in_memory_fallback_enabled=True,
 )
+
+
+# ── CSRF: every session-authenticated POST needs a token (form field or X-CSRFToken header) ──
+# /api/v1/* is exempt: those routes authenticate with the X-API-Key header, not the session cookie.
+app.config.update(WTF_CSRF_CHECK_DEFAULT=False, WTF_CSRF_TIME_LIMIT=None)   # token valid for the session
+csrf = CSRFProtect(app)
+
+
+@app.before_request
+def _csrf_protect():
+    if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and not request.path.startswith('/api/v1/'):
+        csrf.protect()
+
+
+@app.errorhandler(CSRFError)
+def _csrf_error(e):
+    app.logger.warning(f'CSRF check failed: {request.method} {request.path}')
+    if request.is_json or request.path.startswith('/api/'):
+        return jsonify({'error': 'CSRF token missing or invalid. Reload the page and try again.'}), 400
+    flash('Your session form token expired or was missing. Please try again.', 'error')
+    return redirect(request.referrer or url_for('login')), 303
 
 
 def _verify_target_key():
@@ -1720,7 +1742,7 @@ def api_fingerprint():
     org = current_user.organisation
     data = request.get_json(silent=True) or {}
     user_agent = request.headers.get('User-Agent', '')
-    ip = request.headers.get('X-Forwarded-For', request.remote_addr or '').split(',')[0].strip()
+    ip = request.remote_addr or ''          # resolved by ProxyFix; never trust a raw X-Forwarded-For header
     result = analyse_fingerprint(data, user_agent=user_agent)
     try:
         db.session.execute(text("""

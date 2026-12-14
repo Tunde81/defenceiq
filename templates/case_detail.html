@@ -78,6 +78,7 @@
         <div class="card">
             <div class="card-header"><span class="card-title">Update Case</span></div>
             <form method="POST" action="{{ url_for('update_case', case_id=case.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="form-group">
                     <label class="form-label">Status</label>
                     <select name="status" class="form-control">
@@ -120,7 +121,7 @@ async function scoreCase(caseId) {
     btn.textContent = '◎ Scoring...';
     btn.disabled = true;
     try {
-        const res = await fetch(`/cases/${caseId}/score`, {method:'POST'});
+        const res = await fetch(`/cases/${caseId}/score`, {method:'POST', headers:{'X-CSRFToken': document.querySelector('meta[name=csrf-token]').content}});
         const data = await res.json();
         if (data.score !== undefined) { location.reload(); }
         else { btn.textContent = '✗ Error — try again'; btn.disabled = false; }

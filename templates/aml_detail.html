@@ -21,11 +21,13 @@
       <div style="display:flex;gap:.75rem;flex-wrap:wrap;">
         {% if not txn.reviewed %}
         <form method="POST" action="{{ url_for('aml_review', txn_id=txn.id) }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" style="padding:.6rem 1.25rem;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);border-radius:7px;color:#10b981;font-family:'JetBrains Mono',monospace;font-size:.75rem;font-weight:700;cursor:pointer;">✓ Mark Reviewed</button>
         </form>
         {% endif %}
         {% if not txn.sar_filed %}
         <form method="POST" action="{{ url_for('aml_sar', txn_id=txn.id) }}" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" style="padding:.6rem 1.25rem;background:rgba(139,92,246,.1);border:1px solid rgba(139,92,246,.3);border-radius:7px;color:#8b5cf6;font-family:'JetBrains Mono',monospace;font-size:.75rem;font-weight:700;cursor:pointer;">⚑ File SAR</button>
         </form>
         {% else %}

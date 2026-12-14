@@ -34,6 +34,7 @@
       Claude will analyse all available intelligence — sanctions hits, AML flags, adverse media, KYC status, and device intelligence — and draft a UK NCA-format SAR narrative for your review.
     </div>
     <form method="POST" action="/cases/{{ case.id }}/sar/generate">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" id="genBtn"
         style="background:linear-gradient(135deg,#0f3460,#16213e);border:1px solid var(--cyan);border-radius:8px;padding:.85rem 2.5rem;color:var(--cyan);font-family:'JetBrains Mono',monospace;font-size:.82rem;font-weight:700;letter-spacing:.1em;cursor:pointer;"
         onmouseover="this.style.background='rgba(0,212,255,.1)'" onmouseout="this.style.background='linear-gradient(135deg,#0f3460,#16213e)'"

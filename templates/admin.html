@@ -95,11 +95,13 @@
             <div style="display:flex;gap:.5rem;">
               {% if not user.is_verified %}
               <form method="POST" action="/admin/user/{{ user.id }}/verify" style="display:inline;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" style="padding:.3rem .7rem;border-radius:5px;border:1px solid var(--green);background:rgba(0,255,136,0.1);color:var(--green);font-size:.72rem;cursor:pointer;font-family:inherit;">Verify</button>
               </form>
               {% endif %}
               {% if user.id != current_user.id %}
               <form method="POST" action="/admin/user/{{ user.id }}/deactivate" style="display:inline;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" style="padding:.3rem .7rem;border-radius:5px;border:1px solid var(--red);background:rgba(255,59,92,0.1);color:var(--red);font-size:.72rem;cursor:pointer;font-family:inherit;"
                   onclick="return confirm('Deactivate {{ user.email }}?')">Deactivate</button>
               </form>
@@ -158,6 +160,7 @@
           </td>
           <td style="padding:.75rem 1rem;">
             <form method="POST" action="/admin/org/{{ org.id }}/toggle" style="display:inline;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" style="padding:.3rem .7rem;border-radius:5px;font-size:.72rem;cursor:pointer;font-family:inherit;
                 {% if org.is_active %}border:1px solid var(--red);background:rgba(255,59,92,0.1);color:var(--red);
                 {% else %}border:1px solid var(--green);background:rgba(0,255,136,0.1);color:var(--green);{% endif %}"

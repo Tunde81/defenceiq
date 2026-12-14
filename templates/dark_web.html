@@ -15,6 +15,7 @@
       <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.5rem;">
         <div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;color:var(--cyan);text-transform:uppercase;letter-spacing:.1em;margin-bottom:1rem;opacity:.8;">// New Scan</div>
         <form method="POST" action="{{ url_for('dark_web_scan_run') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <div style="margin-bottom:1rem;">
             <label style="display:block;font-size:.72rem;font-weight:600;color:var(--text2);margin-bottom:.4rem;font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;">Indicator Type</label>
             <select name="indicator_type" style="width:100%;background:#0c1526;border:1px solid var(--border);border-radius:7px;padding:.6rem .75rem;color:var(--text1);font-size:.82rem;font-family:'JetBrains Mono',monospace;">

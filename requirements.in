@@ -9,6 +9,7 @@ Flask-SQLAlchemy         # flask_sqlalchemy
 SQLAlchemy<2.1           # sqlalchemy (2.1 defaults to psycopg3; this app uses psycopg2 postgresql:// URLs)
 psycopg2-binary          # driver for postgresql:// URLs
 Flask-Login              # flask_login
+Flask-WTF                # flask_wtf (CSRFProtect for every session-authenticated POST)
 Flask-Mail               # flask_mail
 python-dotenv            # dotenv
 requests                 # requests (threat-intel feeds, Turnstile)

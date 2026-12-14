@@ -9,6 +9,7 @@
         <span style="font-size:.72rem;color:var(--text-muted);font-family:'JetBrains Mono',monospace">* required fields</span>
     </div>
     <form method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div style="margin-bottom:1.25rem;padding-bottom:1.25rem;border-bottom:1px solid var(--border)">
             <div style="font-size:.68rem;font-weight:600;color:var(--cyan);text-transform:uppercase;letter-spacing:.12em;font-family:'JetBrains Mono',monospace;margin-bottom:.875rem">// Fraud Indicator</div>
             <div class="form-grid">

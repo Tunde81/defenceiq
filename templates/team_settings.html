@@ -6,6 +6,7 @@
     <div class="card">
         <div class="card-header"><span class="card-title">Invite Member</span></div>
         <form method="POST" action="{{ url_for('invite_member') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="form-group">
                 <label class="form-label">Full Name</label>
                 <input type="text" name="full_name" class="form-control" placeholder="Analyst name" required>

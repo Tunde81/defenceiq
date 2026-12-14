@@ -7,6 +7,7 @@
         <div class="card-header"><span class="card-title">Generate Report</span></div>
         {% if org.plan in ['professional', 'enterprise'] %}
         <form method="POST" action="{{ url_for('generate_report') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="form-group">
                 <label class="form-label">Report Type</label>
                 <select name="report_type" class="form-control">

@@ -13,6 +13,7 @@
   {% endfor %}
   {% endwith %}
   <form method="POST">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div style="display:grid;gap:1.5rem;">
       <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.5rem;">
         <div style="font-family:'JetBrains Mono',monospace;font-size:.7rem;color:var(--cyan);text-transform:uppercase;letter-spacing:.1em;margin-bottom:1.25rem;opacity:.8;">// Customer Identity</div>

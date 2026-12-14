@@ -19,6 +19,7 @@
         <div style="background:#f8fafc;border-radius:10px;padding:1.25rem;margin-bottom:1.25rem">
             <div style="font-weight:700;color:#0f172a;margin-bottom:1rem;font-size:.925rem">Based on what you learned, what is the most important first step when fraud is detected?</div>
             <form method="POST" action="{{ url_for('complete_module', module_id=module.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div style="display:flex;flex-direction:column;gap:.6rem;margin-bottom:1.25rem">
                     <label style="display:flex;align-items:center;gap:.75rem;padding:.75rem;border:1.5px solid #e2e8f0;border-radius:8px;cursor:pointer;font-size:.875rem">
                         <input type="radio" name="answer" value="a"> Immediately close all accounts
