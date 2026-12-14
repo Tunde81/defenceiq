@@ -8,10 +8,31 @@ from flask import Flask, render_template, redirect, url_for, flash, request, jso
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from flask_mail import Mail, Message
+from flask_limiter import Limiter
+from flask_limiter.util import get_remote_address
 from werkzeug.security import generate_password_hash, check_password_hash
 
 app = Flask(__name__)
-app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'dev-secret')
+
+# Behind Caddy (and optionally Cloudflare): trust exactly TRUSTED_PROXY_HOPS X-Forwarded-* hops so
+# request.remote_addr is the real client. Caddy overwrites X-Forwarded-For with the resolved client IP.
+from werkzeug.middleware.proxy_fix import ProxyFix
+_proxy_hops = int(os.getenv('TRUSTED_PROXY_HOPS', '1'))
+if _proxy_hops > 0:
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=_proxy_hops, x_proto=_proxy_hops, x_host=_proxy_hops)
+
+# No insecure fallback: a known default key would let anyone forge session cookies.
+_secret_key = os.getenv('SECRET_KEY', '')
+if not _secret_key or _secret_key == 'dev-secret':
+    raise RuntimeError('SECRET_KEY environment variable is not set. Refusing to start.')
+app.config['SECRET_KEY'] = _secret_key
+
+# Session cookies: HTTPS only, not readable by JS, not sent on cross-site POSTs (CSRF mitigation).
+_secure_cookies = os.getenv('SESSION_COOKIE_SECURE', 'true').lower() != 'false'
+app.config.update(
+    SESSION_COOKIE_SECURE=_secure_cookies, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
+    REMEMBER_COOKIE_SECURE=_secure_cookies, REMEMBER_COOKIE_HTTPONLY=True, REMEMBER_COOKIE_SAMESITE='Lax',
+)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
@@ -29,6 +50,79 @@ app.config['MAIL_DEFAULT_SENDER'] = os.getenv('MAIL_DEFAULT_SENDER')
 
 db   = SQLAlchemy(app)
 mail = Mail(app)
+
+# ── Rate limits (shared across gunicorn workers via Redis; form submissions only) ──────────
+_ratelimit_storage = os.getenv('RATELIMIT_STORAGE_URI', '').strip() or 'memory://'
+if _ratelimit_storage.startswith('memory://'):
+    app.logger.warning('RATELIMIT_STORAGE_URI not set: rate limits are per worker (memory://)')
+limiter = Limiter(
+    app=app,
+    key_func=get_remote_address,
+    default_limits=[],
+    storage_uri=_ratelimit_storage,
+    storage_options={'socket_connect_timeout': 2, 'socket_timeout': 2} if _ratelimit_storage.startswith('redis') else {},
+    in_memory_fallback_enabled=True,
+)
+
+
+def _verify_target_key():
+    """Second limit on email verification, keyed by the account (not the IP), so the 6-digit code
+    cannot be brute-forced by spreading guesses over many IPs."""
+    return f"verify-account:{(request.view_args or {}).get('user_id')}"
+
+
+# ── Cloudflare Turnstile on /register (fail-closed: no keys = sign-up closed) ─────────────
+TURNSTILE_SITE_KEY = os.getenv('TURNSTILE_SITE_KEY', '').strip()
+TURNSTILE_SECRET_KEY = os.getenv('TURNSTILE_SECRET_KEY', '').strip()
+REGISTRATION_ALLOW_WITHOUT_CAPTCHA = os.getenv('REGISTRATION_ALLOW_WITHOUT_CAPTCHA', '').lower() == 'true'
+
+
+def _registration_open():
+    return bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY) or REGISTRATION_ALLOW_WITHOUT_CAPTCHA
+
+
+def _turnstile_ok(token, remote_ip):
+    """Server-side Turnstile check; any error = not verified (fail closed)."""
+    if not (TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY):
+        return REGISTRATION_ALLOW_WITHOUT_CAPTCHA
+    if not token:
+        return False
+    try:
+        import requests as _rq
+        r = _rq.post('https://challenges.cloudflare.com/turnstile/v0/siteverify',
+                     data={'secret': TURNSTILE_SECRET_KEY, 'response': token, 'remoteip': remote_ip}, timeout=5)
+        return bool(r.json().get('success'))
+    except Exception as e:
+        app.logger.warning(f'Turnstile verification error: {type(e).__name__}')
+        return False
+
+
+# ── Verification-email cap (per client IP and per address; table created by migrate.py) ──
+VERIFY_MAIL_PER_IP_HOUR = int(os.getenv('VERIFY_MAIL_PER_IP_HOUR', '3'))
+VERIFY_MAIL_PER_IP_DAY = int(os.getenv('VERIFY_MAIL_PER_IP_DAY', '10'))
+VERIFY_MAIL_PER_ADDRESS_DAY = int(os.getenv('VERIFY_MAIL_PER_ADDRESS_DAY', '5'))
+
+
+def _verification_email_allowed(email):
+    import hashlib
+    from flask import has_request_context
+    ip = (request.remote_addr if has_request_context() else None) or 'none'
+    email_hash = hashlib.sha256(email.strip().lower().encode()).hexdigest()
+    with db.engine.begin() as conn:
+        q = lambda sql, **kw: conn.execute(db.text(sql), kw).scalar() or 0
+        ip_hour = q("SELECT COUNT(*) FROM verification_email_log WHERE ip=:ip AND sent "
+                    "AND created_at > NOW() - INTERVAL '1 hour'", ip=ip)
+        ip_day = q("SELECT COUNT(*) FROM verification_email_log WHERE ip=:ip AND sent "
+                   "AND created_at > NOW() - INTERVAL '1 day'", ip=ip)
+        addr_day = q("SELECT COUNT(*) FROM verification_email_log WHERE email_hash=:h AND sent "
+                     "AND created_at > NOW() - INTERVAL '1 day'", h=email_hash)
+        allowed = (ip_hour < VERIFY_MAIL_PER_IP_HOUR and ip_day < VERIFY_MAIL_PER_IP_DAY
+                   and addr_day < VERIFY_MAIL_PER_ADDRESS_DAY)
+        conn.execute(db.text("INSERT INTO verification_email_log (ip, email_hash, sent) VALUES (:ip, :h, :s)"),
+                     {'ip': ip, 'h': email_hash, 's': allowed})
+    if not allowed:
+        app.logger.warning(f'Verification email capped for ip={ip} (hour={ip_hour}, day={ip_day}, address_day={addr_day})')
+    return allowed
 login_manager = LoginManager(app)
 
 import json as _json
@@ -252,6 +346,9 @@ def plan_required(feature):
     return decorator
 
 def send_otp_email(user):
+    """Email a new verification code. Returns False (and sends nothing) if the per-IP/address cap is hit."""
+    if not _verification_email_allowed(user.email):
+        return False
     try:
         otp = ''.join(secrets.choice(string.digits) for _ in range(6))
         user.otp_code = otp
@@ -260,8 +357,10 @@ def send_otp_email(user):
         msg = Message('Verify your DefenceIQ account', recipients=[user.email])
         msg.html = render_template('email/otp.html', user=user, otp=otp)
         mail.send(msg)
+        return True
     except Exception as e:
-        print(f"Email error: {e}")
+        app.logger.error(f'Verification email failed: {type(e).__name__}')
+        return False
 
 # ── AI RISK SCORING ───────────────────────────────────────────────
 def ai_score_case(case):
@@ -699,10 +798,21 @@ def index():
     return render_template('index.html', stripe_key=STRIPE_PUBLISHABLE_KEY)
 
 @app.route('/register', methods=['GET', 'POST'])
+@limiter.limit("5 per minute; 20 per hour", methods=['POST'])
 def register():
     if current_user.is_authenticated:
         return redirect(url_for('dashboard'))
+    if not _registration_open():
+        app.logger.error('Registration blocked: TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY not configured')
+        if request.method == 'POST':
+            flash('Registration is temporarily unavailable. Please try again later.', 'error')
+            return redirect(url_for('register'))
+        return render_template('register.html', stripe_key=STRIPE_PUBLISHABLE_KEY,
+                               turnstile_site_key='', registration_closed=True)
     if request.method == 'POST':
+        if not _turnstile_ok(request.form.get('cf-turnstile-response', ''), request.remote_addr):
+            flash('Please complete the security check and try again.', 'error')
+            return redirect(url_for('register'))
         email    = request.form.get('email', '').strip().lower()
         password = request.form.get('password', '')
         name     = request.form.get('full_name', '').strip()
@@ -750,19 +860,34 @@ def register():
         user.set_password(password)
         db.session.add(user)
         db.session.commit()
-        send_otp_email(user)
-        flash('Account created! Please check your email for a verification code.', 'success')
+        if send_otp_email(user):
+            flash('Account created! Please check your email for a verification code.', 'success')
+        else:
+            flash('Account created, but we could not send a verification email right now. '
+                  'Use "Send a new code" on the next page in a little while.', 'warning')
         return redirect(url_for('verify_email', user_id=user.id))
-    return render_template('register.html', stripe_key=STRIPE_PUBLISHABLE_KEY)
+    return render_template('register.html', stripe_key=STRIPE_PUBLISHABLE_KEY,
+                           turnstile_site_key=TURNSTILE_SITE_KEY, registration_closed=False)
 
 @app.route('/verify-email/<int:user_id>', methods=['GET', 'POST'])
+@limiter.limit("10 per minute; 30 per hour", methods=['POST'])
+@limiter.limit("10 per hour", key_func=_verify_target_key, methods=['POST'])
 def verify_email(user_id):
     user = db.session.get(User, user_id)
     if not user:
         abort(404)
+    if user.is_verified:
+        return redirect(url_for('login'))
     if request.method == 'POST':
+        if request.form.get('action') == 'resend':
+            if send_otp_email(user):
+                flash('A new verification code has been sent to your email.', 'success')
+            else:
+                flash('Too many verification emails requested. Please wait and try again later.', 'warning')
+            return redirect(url_for('verify_email', user_id=user.id))
         otp = request.form.get('otp', '').strip()
-        if user.otp_code == otp and user.otp_expires_at > datetime.utcnow():
+        if (user.otp_code and user.otp_expires_at and user.otp_expires_at > datetime.utcnow()
+                and secrets.compare_digest(user.otp_code, otp)):
             user.is_verified  = True
             user.otp_code     = None
             user.otp_expires_at = None
@@ -775,6 +900,7 @@ def verify_email(user_id):
     return render_template('verify_email.html', user=user)
 
 @app.route('/login', methods=['GET', 'POST'])
+@limiter.limit("10 per minute; 30 per hour", methods=['POST'])
 def login():
     if current_user.is_authenticated:
         return redirect(url_for('dashboard'))

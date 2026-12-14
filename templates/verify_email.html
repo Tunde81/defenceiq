@@ -23,6 +23,10 @@
                 </div>
                 <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center">→ Verify & Activate</button>
             </form>
+            <form method="POST" style="margin-top:.75rem">
+                <input type="hidden" name="action" value="resend">
+                <button type="submit" class="btn" style="width:100%;justify-content:center">Send a new code</button>
+            </form>
             <div class="glow-divider"></div>
             <a href="{{ url_for('login') }}" style="font-size:.82rem;color:var(--text-muted);text-decoration:none">← Back to login</a>
         </div>

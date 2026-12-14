@@ -16,6 +16,9 @@
                 <div class="alert alert-{{ 'error' if category == 'error' else category }}">{{ message }}</div>
                 {% endfor %}
             {% endwith %}
+            {% if registration_closed %}
+            <div class="alert alert-error">Registration is temporarily unavailable. Please try again later.</div>
+            {% endif %}
             <form method="POST">
 
                 <div style="font-size:.68rem;font-weight:600;color:var(--cyan);text-transform:uppercase;letter-spacing:.12em;font-family:'JetBrains Mono',monospace;margin-bottom:.875rem">// Account Details</div>
@@ -135,7 +138,11 @@
                     🔒 Your information is used solely to verify your organisation and configure your DefenceIQ account. We do not share your data with third parties.
                 </div>
 
-                <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;margin-top:.5rem">⊕ Create Organisation Account →</button>
+                {% if turnstile_site_key %}
+                <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-theme="dark" style="margin:.75rem 0"></div>
+                <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+                {% endif %}
+                <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;margin-top:.5rem"{% if registration_closed %} disabled{% endif %}>⊕ Create Organisation Account →</button>
             </form>
             <div class="glow-divider"></div>
             <div style="text-align:center;font-size:.82rem;color:var(--text-muted)">
