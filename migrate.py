@@ -54,10 +54,11 @@ def main():
         raise SystemExit("database never became reachable")
 
     t0 = time.time()
-    import app as dq                                    # models only; the app has no import-time side effects
+    import app as dq                                    # models only; no import-time DB work
     with dq.app.app_context():
         dq.db.create_all()
-    log.info("create_all: OK")
+        dq.seed_training_modules()           # idempotent: only seeds when the table is empty
+    log.info("create_all + training-module seed: OK")
 
     for label, sql in STATEMENTS:
         for attempt in range(1, 6):

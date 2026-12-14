@@ -2358,10 +2358,7 @@ def seed_training_modules():
     db.session.commit()
     print("Training modules seeded.")
 
-with app.app_context():
-    db.create_all()
-    seed_training_modules()
-    print("Database initialised.")
+# Schema creation and seeding run once at container start in migrate.py (not at import time in every worker).
 
 if __name__ == '__main__':
     app.run(debug=False, port=5002)
