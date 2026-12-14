@@ -1051,7 +1051,11 @@ PLATFORM_ADMINS = [e.strip().lower() for e in os.getenv('PLATFORM_ADMIN_EMAILS',
 
 @app.context_processor
 def _inject_platform_admin():
-    return {'is_platform_admin': bool(current_user.is_authenticated and current_user.email.lower() in PLATFORM_ADMINS)}
+    # Also runs for templates rendered outside a request (background emails), where there is no current user.
+    from flask import has_request_context
+    user = current_user if has_request_context() else None
+    return {'is_platform_admin': bool(user is not None and getattr(user, 'is_authenticated', False)
+                                      and (getattr(user, 'email', '') or '').lower() in PLATFORM_ADMINS)}
 
 def admin_required(f):
     @wraps(f)
