@@ -14,6 +14,12 @@ app = Flask(__name__)
 app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'dev-secret')
 app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
+    'pool_pre_ping': True,
+    'pool_recycle': 300,
+    'pool_size': 10,
+    'max_overflow': 20,
+}
 app.config['MAIL_SERVER'] = os.getenv('MAIL_SERVER')
 app.config['MAIL_PORT'] = int(os.getenv('MAIL_PORT', 587))
 app.config['MAIL_USE_TLS'] = os.getenv('MAIL_USE_TLS', 'True') == 'True'
@@ -24,6 +30,14 @@ app.config['MAIL_DEFAULT_SENDER'] = os.getenv('MAIL_DEFAULT_SENDER')
 db   = SQLAlchemy(app)
 mail = Mail(app)
 login_manager = LoginManager(app)
+
+import json as _json
+@app.template_filter('fromjson')
+def fromjson_filter(value):
+    try:
+        return _json.loads(value) if value else {}
+    except Exception:
+        return {}
 login_manager.login_view = 'login'
 
 ANTHROPIC_API_KEY      = os.getenv('ANTHROPIC_API_KEY')
@@ -46,9 +60,16 @@ class Organisation(db.Model):
     country       = db.Column(db.String(100))
     plan          = db.Column(db.String(50), default='free')
     api_key       = db.Column(db.String(100), unique=True)
-    is_active     = db.Column(db.Boolean, default=True)
-    created_at    = db.Column(db.DateTime, default=datetime.utcnow)
-    users         = db.relationship('User', backref='organisation', lazy=True)
+    is_active         = db.Column(db.Boolean, default=True)
+    created_at        = db.Column(db.DateTime, default=datetime.utcnow)
+    reg_number        = db.Column(db.String(100))
+    website           = db.Column(db.String(200))
+    phone             = db.Column(db.String(50))
+    org_size          = db.Column(db.String(50))
+    primary_use_case  = db.Column(db.String(100))
+    regulatory_body   = db.Column(db.String(100))
+    address           = db.Column(db.Text)
+    users             = db.relationship('User', backref='organisation', lazy=True)
     cases         = db.relationship('FraudCase', backref='organisation', lazy=True)
     reports       = db.relationship('ComplianceReport', backref='organisation', lazy=True)
 
@@ -185,6 +206,7 @@ class ThreatScan(db.Model):
     overall_risk    = db.Column(db.String(20))
     sources_checked = db.Column(db.Integer)
     raw_results     = db.Column(db.Text)
+    scan_type       = db.Column(db.String(50))
     scanned_at      = db.Column(db.DateTime, default=datetime.utcnow)
     scanned_by      = db.Column(db.Integer, db.ForeignKey('users.id'))
 
@@ -330,6 +352,14 @@ def api_index():
             'GET  /api/v1/health',
         ]
     })
+
+@app.route('/health')
+def health():
+    try:
+        db.session.execute(db.text('SELECT 1'))
+        return jsonify({'status': 'ok', 'service': 'defenceiq', 'db': 'up'})
+    except Exception:
+        return jsonify({'status': 'error', 'service': 'defenceiq', 'db': 'down'}), 503
 
 @app.route('/api/v1/health', methods=['GET'])
 def api_health():
@@ -680,18 +710,41 @@ def register():
         sector   = request.form.get('sector', '').strip()
         plan     = request.form.get('plan', 'free')
 
+        reg_number       = request.form.get('reg_number', '').strip()
+        website          = request.form.get('website', '').strip()
+        phone            = request.form.get('phone', '').strip()
+        org_size         = request.form.get('org_size', '').strip()
+        primary_use_case = request.form.get('primary_use_case', '').strip()
+        regulatory_body  = request.form.get('regulatory_body', '').strip()
+        address          = request.form.get('address', '').strip()
         if User.query.filter_by(email=email).first():
-            flash('Email already registered.', 'error')
+            flash('An account with this email already exists. Please sign in.', 'error')
+            return redirect(url_for('register'))
+        email_domain = email.split('@')[-1]
+        existing_org = Organisation.query.filter(
+            db.func.lower(Organisation.name) == org_name.lower()
+        ).first()
+        if existing_org:
+            flash(f'An organisation named "{org_name}" is already registered. If you belong to this organisation, ask your admin to add you.', 'error')
+            return redirect(url_for('register'))
+        domain_user = User.query.filter(
+            User.email.like(f'%@{email_domain}')
+        ).first()
+        if domain_user and email_domain not in ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com']:
+            flash(f'An account from {email_domain} already exists. Your organisation may already be registered — contact your admin.', 'error')
             return redirect(url_for('register'))
         if len(password) < 8:
             flash('Password must be at least 8 characters.', 'error')
             return redirect(url_for('register'))
-
-        org = Organisation(name=org_name, sector=sector, country=country, plan='free')
+        org = Organisation(
+            name=org_name, sector=sector, country=country, plan='free',
+            reg_number=reg_number, website=website, phone=phone,
+            org_size=org_size, primary_use_case=primary_use_case,
+            regulatory_body=regulatory_body, address=address
+        )
         db.session.add(org)
         db.session.flush()
         org.api_key = generate_api_key(org.id, org_name)
-
         user = User(email=email, full_name=name, role='admin', org_id=org.id, is_verified=False)
         user.set_password(password)
         db.session.add(user)
@@ -762,6 +815,75 @@ def dashboard():
         'modules_available':TrainingModule.query.filter_by(is_active=True).count(),
     }
     return render_template('dashboard.html', org=org, cases=cases, stats=stats)
+
+
+# ── ROUTES: ADMIN ─────────────────────────────────────────────────
+# Platform admins: comma-separated email addresses from the environment (never hard-coded in git).
+PLATFORM_ADMINS = [e.strip().lower() for e in os.getenv('PLATFORM_ADMIN_EMAILS', '').split(',') if e.strip()]
+
+@app.context_processor
+def _inject_platform_admin():
+    return {'is_platform_admin': bool(current_user.is_authenticated and current_user.email.lower() in PLATFORM_ADMINS)}
+
+def admin_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if not current_user.is_authenticated or current_user.email.lower() not in PLATFORM_ADMINS:
+            abort(403)
+        return f(*args, **kwargs)
+    return decorated
+
+@app.route('/admin')
+@login_required
+@admin_required
+def admin_panel():
+    users         = User.query.order_by(User.created_at.desc()).all()
+    orgs          = Organisation.query.order_by(Organisation.created_at.desc()).all()
+    stats = {
+        'total_users':    User.query.count(),
+        'verified_users': User.query.filter_by(is_verified=True).count(),
+        'total_orgs':     Organisation.query.count(),
+        'active_orgs':    Organisation.query.filter_by(is_active=True).count(),
+        'total_cases':    FraudCase.query.count(),
+        'open_cases':     FraudCase.query.filter_by(status='open').count(),
+        'total_modules':  TrainingModule.query.count(),
+        'active_modules': TrainingModule.query.filter_by(is_active=True).count(),
+    }
+    return render_template('admin.html', users=users, orgs=orgs, stats=stats)
+
+@app.route('/admin/user/<int:user_id>/verify', methods=['POST'])
+@login_required
+@admin_required
+def admin_verify_user(user_id):
+    user = User.query.get_or_404(user_id)
+    user.is_verified = True
+    db.session.commit()
+    flash(f'{user.email} verified successfully.', 'success')
+    return redirect(url_for('admin_panel'))
+
+@app.route('/admin/user/<int:user_id>/deactivate', methods=['POST'])
+@login_required
+@admin_required
+def admin_deactivate_user(user_id):
+    user = User.query.get_or_404(user_id)
+    if user.id == current_user.id:
+        flash('You cannot deactivate your own account.', 'danger')
+        return redirect(url_for('admin_panel'))
+    user.is_verified = False
+    db.session.commit()
+    flash(f'{user.email} deactivated.', 'warning')
+    return redirect(url_for('admin_panel'))
+
+@app.route('/admin/org/<int:org_id>/toggle', methods=['POST'])
+@login_required
+@admin_required
+def admin_toggle_org(org_id):
+    org = Organisation.query.get_or_404(org_id)
+    org.is_active = not org.is_active
+    db.session.commit()
+    status = 'activated' if org.is_active else 'deactivated'
+    flash(f'Organisation {org.name} {status}.', 'success')
+    return redirect(url_for('admin_panel'))
 
 # ── ROUTES: FRAUD CASES ───────────────────────────────────────────
 @app.route('/cases')
@@ -865,6 +987,7 @@ def case_duplicates():
         FraudCase.org_id == org.id
     ).group_by(
         FraudCase.indicator_type,
+        FraudCase.indicator_value,
         db.func.lower(FraudCase.indicator_value)
     ).having(
         func.count(FraudCase.id) > 1
@@ -1059,6 +1182,16 @@ def invite_member():
 def api_settings():
     org = current_user.organisation
     return render_template('api_settings.html', org=org)
+
+@app.route('/settings/api-key/regenerate', methods=['POST'])
+@login_required
+@role_required('admin')
+def regenerate_api_key():
+    org = current_user.organisation
+    org.api_key = generate_api_key(org.id, org.name)
+    db.session.commit()
+    flash('API key regenerated successfully.', 'success')
+    return redirect(url_for('api_settings'))
 
 @app.route('/settings/webhooks', methods=['GET', 'POST'])
 @login_required
@@ -1899,12 +2032,6 @@ def sanctions_detail(scan_id):
     stats = get_list_stats()
     return render_template('sanctions.html', history=history, result=raw, last_query=scan.indicator_value, stats=stats)
 
-@app.route('/billing')
-@login_required
-def billing():
-    org = current_user.organisation
-    return render_template('billing.html', org=org, stripe_key=STRIPE_PUBLISHABLE_KEY,
-                           plan_limits=PLAN_LIMITS)
 
 # ── ROUTES: API ───────────────────────────────────────────────────
 def api_auth():

@@ -18,7 +18,7 @@
             <button type="submit" class="btn btn-primary btn-sm" onclick="return confirm('Regenerate API key? Old key will stop working.')">⌥ {{ 'Regenerate' if org.api_key else 'Generate' }} API Key</button>
         </form>
         {% else %}
-        <a href="{{ url_for('billing') }}" class="btn btn-secondary btn-sm">↑ Upgrade for API Access</a>
+        
         {% endif %}
     </div>
     <div class="card">

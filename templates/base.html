@@ -247,6 +247,12 @@
         <a href="{{ url_for('training') }}" class="nav-item {% if 'training' in request.endpoint %}active{% endif %}">
             <span class="nav-item-icon">◷</span> Modules
         </a>
+        {% if is_platform_admin %}
+        <div class="nav-section">// Admin</div>
+        <a href="{{ url_for('admin_panel') }}" class="nav-item {% if request.endpoint == 'admin_panel' %}active{% endif %}">
+            <span class="nav-item-icon">⚙</span> Admin Panel
+        </a>
+        {% endif %}
         <div class="nav-section">// Config</div>
         <a href="{{ url_for('team_settings') }}" class="nav-item {% if request.endpoint == 'team_settings' %}active{% endif %}">
             <span class="nav-item-icon">⊞</span> Team
@@ -257,10 +263,7 @@
         <a href="{{ url_for('api_settings') }}" class="nav-item {% if request.endpoint == 'api_settings' %}active{% endif %}">
             <span class="nav-item-icon">⌥</span> API Keys
         </a>
-        <a href="{{ url_for('billing') }}" class="nav-item {% if request.endpoint == 'billing' %}active{% endif %}">
-            <span class="nav-item-icon">◬</span> Billing
-            {% if current_user.organisation.plan == 'free' %}<span class="nav-badge">↑</span>{% endif %}
-        </a>
+
     </nav>
     <div class="sidebar-footer">
         <div class="sidebar-user">

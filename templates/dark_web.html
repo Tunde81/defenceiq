@@ -17,12 +17,12 @@
         <form method="POST" action="{{ url_for('dark_web_scan_run') }}">
           <div style="margin-bottom:1rem;">
             <label style="display:block;font-size:.72rem;font-weight:600;color:var(--text2);margin-bottom:.4rem;font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;">Indicator Type</label>
-            <select name="indicator_type" style="width:100%;background:var(--panel);border:1px solid var(--border);border-radius:7px;padding:.6rem .75rem;color:var(--text1);font-size:.82rem;font-family:'JetBrains Mono',monospace;">
-              <option value="email">📧 Email Address</option>
-              <option value="ip">🌐 IP Address</option>
-              <option value="url">🔗 URL</option>
-              <option value="domain">🏠 Domain</option>
-              <option value="password">🔑 Password</option>
+            <select name="indicator_type" style="width:100%;background:#0c1526;border:1px solid var(--border);border-radius:7px;padding:.6rem .75rem;color:var(--text1);font-size:.82rem;font-family:'JetBrains Mono',monospace;">
+              <option value="email" style="background:#0c1526;color:#e2eeff;">📧 Email Address</option>
+              <option value="ip" style="background:#0c1526;color:#e2eeff;">🌐 IP Address</option>
+              <option value="url" style="background:#0c1526;color:#e2eeff;">🔗 URL</option>
+              <option value="domain" style="background:#0c1526;color:#e2eeff;">🏠 Domain</option>
+              <option value="password" style="background:#0c1526;color:#e2eeff;">🔑 Password</option>
             </select>
           </div>
           <div style="margin-bottom:1rem;">

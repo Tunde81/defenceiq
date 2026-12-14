@@ -67,7 +67,7 @@
             {% if current_user.organisation.plan != 'free' %}
             <button onclick="scoreCase({{ case.id }})" class="btn btn-primary btn-sm" id="score-btn">◎ Score with AI →</button>
             {% else %}
-            <a href="{{ url_for('billing') }}" class="btn btn-primary btn-sm">↑ Upgrade Plan</a>
+            
             {% endif %}
         </div>
         {% endif %}

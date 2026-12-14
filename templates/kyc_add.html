@@ -28,21 +28,21 @@
           <div>
             <label style="display:block;font-size:.72rem;font-weight:600;color:var(--text2);margin-bottom:.4rem;font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;">{{ label }}{% if req %} *{% endif %}</label>
             {% if type == 'select' %}
-            <select name="{{ name }}" style="width:100%;background:var(--panel);border:1px solid var(--border);border-radius:7px;padding:.6rem .75rem;color:var(--text1);font-size:.82rem;font-family:'JetBrains Mono',monospace;">
-              <option value="individual">Individual</option>
-              <option value="business">Business / Corporate</option>
-              <option value="trust">Trust</option>
+            <select name="{{ name }}" style="width:100%;background:#0c1526;border:1px solid var(--border);border-radius:7px;padding:.6rem .75rem;color:#e2eeff;font-size:.82rem;font-family:'JetBrains Mono',monospace;">
+              <option value="individual" style="background:#0c1526;color:#e2eeff;">Individual</option>
+              <option value="business" style="background:#0c1526;color:#e2eeff;">Business / Corporate</option>
+              <option value="trust" style="background:#0c1526;color:#e2eeff;">Trust</option>
             </select>
             {% else %}
             <input type="{{ type }}" name="{{ name }}" {% if req %}required{% endif %} placeholder="{{ placeholder }}"
-              style="width:100%;background:var(--panel);border:1px solid var(--border);border-radius:7px;padding:.6rem .75rem;color:var(--text1);font-size:.82rem;font-family:'JetBrains Mono',monospace;box-sizing:border-box;">
+              style="width:100%;background:#0c1526;border:1px solid var(--border);border-radius:7px;padding:.6rem .75rem;color:#e2eeff;font-size:.82rem;font-family:'JetBrains Mono',monospace;box-sizing:border-box;">
             {% endif %}
           </div>
           {% endfor %}
         </div>
         <div style="margin-top:1rem;">
           <label style="display:block;font-size:.72rem;font-weight:600;color:var(--text2);margin-bottom:.4rem;font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;">Address</label>
-          <textarea name="address" rows="2" placeholder="Full residential/registered address…" style="width:100%;background:var(--panel);border:1px solid var(--border);border-radius:7px;padding:.6rem .75rem;color:var(--text1);font-size:.82rem;font-family:'JetBrains Mono',monospace;box-sizing:border-box;resize:vertical;"></textarea>
+          <textarea name="address" rows="2" placeholder="Full residential/registered address…" style="width:100%;background:#0c1526;border:1px solid var(--border);border-radius:7px;padding:.6rem .75rem;color:#e2eeff;font-size:.82rem;font-family:'JetBrains Mono',monospace;box-sizing:border-box;resize:vertical;"></textarea>
         </div>
       </div>
 
@@ -52,7 +52,7 @@
           {% for name,label in [('nationality','Nationality'),('country_of_residence','Country of Residence')] %}
           <div>
             <label style="display:block;font-size:.72rem;font-weight:600;color:var(--text2);margin-bottom:.4rem;font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;">{{ label }}</label>
-            <input type="text" name="{{ name }}" placeholder="e.g. United Kingdom" style="width:100%;background:var(--panel);border:1px solid var(--border);border-radius:7px;padding:.6rem .75rem;color:var(--text1);font-size:.82rem;font-family:'JetBrains Mono',monospace;box-sizing:border-box;">
+            <input type="text" name="{{ name }}" placeholder="e.g. United Kingdom" style="width:100%;background:#0c1526;border:1px solid var(--border);border-radius:7px;padding:.6rem .75rem;color:#e2eeff;font-size:.82rem;font-family:'JetBrains Mono',monospace;box-sizing:border-box;">
           </div>
           {% endfor %}
         </div>
@@ -74,7 +74,7 @@
         </div>
         <div style="margin-top:1rem;">
           <label style="display:block;font-size:.72rem;font-weight:600;color:var(--text2);margin-bottom:.4rem;font-family:'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;">Notes</label>
-          <textarea name="notes" rows="2" placeholder="Additional notes or context…" style="width:100%;background:var(--panel);border:1px solid var(--border);border-radius:7px;padding:.6rem .75rem;color:var(--text1);font-size:.82rem;font-family:'JetBrains Mono',monospace;box-sizing:border-box;resize:vertical;"></textarea>
+          <textarea name="notes" rows="2" placeholder="Additional notes or context…" style="width:100%;background:#0c1526;border:1px solid var(--border);border-radius:7px;padding:.6rem .75rem;color:#e2eeff;font-size:.82rem;font-family:'JetBrains Mono',monospace;box-sizing:border-box;resize:vertical;"></textarea>
         </div>
       </div>
 

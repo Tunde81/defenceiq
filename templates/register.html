@@ -2,7 +2,7 @@
 {% block title %}Register{% endblock %}
 {% block public_content %}
 <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:var(--bg-base);padding:2rem">
-    <div style="width:100%;max-width:540px">
+    <div style="width:100%;max-width:660px">
         <div style="text-align:center;margin-bottom:2rem">
             <div style="display:inline-flex;align-items:center;gap:.75rem;margin-bottom:1.25rem">
                 <div style="width:42px;height:42px;background:linear-gradient(135deg,var(--cyan-dim),#004477);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.2rem;box-shadow:0 0 20px var(--cyan-glow)">🛡️</div>
@@ -17,53 +17,125 @@
                 {% endfor %}
             {% endwith %}
             <form method="POST">
+
                 <div style="font-size:.68rem;font-weight:600;color:var(--cyan);text-transform:uppercase;letter-spacing:.12em;font-family:'JetBrains Mono',monospace;margin-bottom:.875rem">// Account Details</div>
                 <div class="form-grid">
                     <div class="form-group">
                         <label class="form-label">Full Name *</label>
-                        <input type="text" name="full_name" class="form-control" placeholder="Analyst name" required>
+                        <input type="text" name="full_name" class="form-control" placeholder="Your full name" required>
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Email *</label>
-                        <input type="email" name="email" class="form-control" placeholder="you@org.com" required>
+                        <label class="form-label">Work Email *</label>
+                        <input type="email" name="email" class="form-control" placeholder="you@organisation.com" required>
                     </div>
                 </div>
                 <div class="form-group">
                     <label class="form-label">Password *</label>
                     <input type="password" name="password" class="form-control" placeholder="Min 8 characters" required>
                 </div>
+                <div class="form-group">
+                    <label class="form-label">Phone Number *</label>
+                    <input type="tel" name="phone" class="form-control" placeholder="+44 7700 000000" required>
+                </div>
+
                 <div class="glow-divider"></div>
                 <div style="font-size:.68rem;font-weight:600;color:var(--cyan);text-transform:uppercase;letter-spacing:.12em;font-family:'JetBrains Mono',monospace;margin-bottom:.875rem">// Organisation Details</div>
-                <div class="form-group">
-                    <label class="form-label">Organisation Name *</label>
-                    <input type="text" name="org_name" class="form-control" placeholder="Bank / Fintech / Institution" required>
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label">Company Name *</label>
+                        <input type="text" name="org_name" class="form-control" placeholder="Registered company name" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Company Registration No.</label>
+                        <input type="text" name="reg_number" class="form-control" placeholder="e.g. 12345678">
+                    </div>
                 </div>
                 <div class="form-grid">
                     <div class="form-group">
-                        <label class="form-label">Sector</label>
-                        <select name="sector" class="form-control">
+                        <label class="form-label">Website</label>
+                        <input type="url" name="website" class="form-control" placeholder="https://yourorg.com">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Organisation Size *</label>
+                        <select name="org_size" class="form-control" required>
+                            <option value="">Select size</option>
+                            <option value="1-10">1–10 employees</option>
+                            <option value="11-50">11–50 employees</option>
+                            <option value="51-200">51–200 employees</option>
+                            <option value="201-500">201–500 employees</option>
+                            <option value="500+">500+ employees</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label">Sector *</label>
+                        <select name="sector" class="form-control" required>
+                            <option value="">Select sector</option>
                             <option value="Banking">Banking</option>
                             <option value="Fintech">Fintech</option>
                             <option value="Insurance">Insurance</option>
                             <option value="Microfinance">Microfinance</option>
                             <option value="Telecommunications">Telecommunications</option>
                             <option value="Government">Government</option>
+                            <option value="Healthcare">Healthcare</option>
+                            <option value="Legal">Legal</option>
                             <option value="Other">Other</option>
                         </select>
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Country</label>
-                        <select name="country" class="form-control">
+                        <label class="form-label">Country *</label>
+                        <select name="country" class="form-control" required>
+                            <option value="">Select country</option>
+                            <option value="United Kingdom">United Kingdom</option>
                             <option value="Nigeria">Nigeria</option>
                             <option value="Ghana">Ghana</option>
                             <option value="Kenya">Kenya</option>
                             <option value="South Africa">South Africa</option>
-                            <option value="United Kingdom">United Kingdom</option>
                             <option value="Other">Other</option>
                         </select>
                     </div>
                 </div>
-                <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;margin-top:.5rem">⊕ Create Account →</button>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label">Primary Use Case *</label>
+                        <select name="primary_use_case" class="form-control" required>
+                            <option value="">Select use case</option>
+                            <option value="Fraud Detection">Fraud Detection</option>
+                            <option value="AML Monitoring">AML Monitoring</option>
+                            <option value="KYC Compliance">KYC Compliance</option>
+                            <option value="Sanctions Screening">Sanctions Screening</option>
+                            <option value="Threat Intelligence">Threat Intelligence</option>
+                            <option value="Risk Scoring">Risk Scoring</option>
+                            <option value="All of the above">All of the above</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Regulatory Body</label>
+                        <select name="regulatory_body" class="form-control">
+                            <option value="">Select regulator</option>
+                            <option value="FCA">FCA (UK)</option>
+                            <option value="PRA">PRA (UK)</option>
+                            <option value="CBN">CBN (Nigeria)</option>
+                            <option value="BOG">BOG (Ghana)</option>
+                            <option value="CBK">CBK (Kenya)</option>
+                            <option value="SARB">SARB (South Africa)</option>
+                            <option value="None">Not regulated</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Registered Address *</label>
+                    <textarea name="address" class="form-control" placeholder="Full registered address including postcode" rows="2" required style="resize:vertical"></textarea>
+                </div>
+
+                <div style="background:rgba(0,212,255,0.05);border:1px solid rgba(0,212,255,0.15);border-radius:8px;padding:.875rem;margin-bottom:1rem;font-size:.78rem;color:var(--text-secondary)">
+                    🔒 Your information is used solely to verify your organisation and configure your DefenceIQ account. We do not share your data with third parties.
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;margin-top:.5rem">⊕ Create Organisation Account →</button>
             </form>
             <div class="glow-divider"></div>
             <div style="text-align:center;font-size:.82rem;color:var(--text-muted)">
