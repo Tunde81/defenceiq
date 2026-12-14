@@ -3,6 +3,7 @@
 {% block page_title %}Webhook Integrations{% endblock %}
 {% block content %}
 <div style="display:grid;grid-template-columns:1fr 2fr;gap:1.25rem">
+    {% if can_manage %}
     <div class="card">
         <div class="card-header"><span class="card-title">Add Webhook</span></div>
         <form method="POST">
@@ -30,6 +31,9 @@
             <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center">⊛ Add Webhook →</button>
         </form>
     </div>
+    {% else %}
+    <div class="card"><div style="padding:1rem;font-size:.85rem;color:var(--text-muted)">Only organisation admins can add, test or remove webhooks.</div></div>
+    {% endif %}
     <div class="card">
         <div class="card-header"><span class="card-title">Active Webhooks ({{ webhooks|length }})</span></div>
         {% if webhooks %}
@@ -44,6 +48,7 @@
                     <td style="font-family:'JetBrains Mono',monospace;font-size:.72rem;color:var(--text-muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ wh.webhook_url[:45] }}…</td>
                     <td><span class="badge {% if wh.is_active %}badge-resolved{% else %}badge-unknown{% endif %}">{{ '● ACTIVE' if wh.is_active else '○ OFF' }}</span></td>
                     <td>
+                        {% if can_manage %}
                         <div style="display:flex;gap:.35rem">
                             <form method="POST" style="display:inline">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -58,6 +63,7 @@
                                 <button type="submit" class="btn btn-danger btn-sm">✕</button>
                             </form>
                         </div>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}

@@ -1363,7 +1363,11 @@ def regenerate_api_key():
 @login_required
 def webhook_settings():
     org = current_user.organisation
+    can_manage = current_user.role == 'admin'      # only organisation admins create, test or delete webhooks
     if request.method == 'POST':
+        if not can_manage:
+            app.logger.warning(f'Webhook change denied: user {current_user.id} (role {current_user.role}) in org {org.id}')
+            abort(403)
         action = request.form.get('action')
         if action == 'add':
             platform = request.form.get('platform')
@@ -1401,7 +1405,7 @@ def webhook_settings():
                 flash('Test alert sent!' if ok else 'Test failed — check webhook URL.', 'success' if ok else 'error')
         return redirect(url_for('webhook_settings'))
     webhooks = WebhookConfig.query.filter_by(org_id=org.id).all()
-    return render_template('webhook_settings.html', org=org, webhooks=webhooks)
+    return render_template('webhook_settings.html', org=org, webhooks=webhooks, can_manage=can_manage)
 
 @app.route('/threat-intel')
 @login_required
