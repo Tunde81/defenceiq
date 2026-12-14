@@ -87,6 +87,10 @@ def _csrf_error(e):
     return redirect(request.referrer or url_for('login')), 303
 
 
+# Generated PDF reports: private directory (a volume), served only through the access-checked download route.
+REPORTS_DIR = os.getenv('REPORTS_DIR', '/var/lib/defenceiq/reports')
+
+
 def _verify_target_key():
     """Second limit on email verification, keyed by the account (not the IP), so the 6-digit code
     cannot be brute-forced by spreading guesses over many IPs."""
@@ -1208,23 +1212,31 @@ def generate_report():
         flash('Compliance reports require Professional plan or above.', 'warning')
         return redirect(url_for('reports'))
     report_type  = request.form.get('report_type', 'CBN Monthly')
-    period_start = datetime.strptime(request.form.get('period_start'), '%Y-%m-%d').date()
-    period_end   = datetime.strptime(request.form.get('period_end'), '%Y-%m-%d').date()
+    try:
+        period_start = datetime.strptime(request.form.get('period_start', ''), '%Y-%m-%d').date()
+        period_end   = datetime.strptime(request.form.get('period_end', ''), '%Y-%m-%d').date()
+    except ValueError:
+        flash('Please choose a valid start and end date.', 'error')
+        return redirect(url_for('reports'))
+    if period_end < period_start:
+        flash('The end date must be on or after the start date.', 'error')
+        return redirect(url_for('reports'))
     try:
         from pdf_reports import generate_fraud_report
         from datetime import datetime as dt
         cases = FraudCase.query.filter(
             FraudCase.org_id == org.id,
             FraudCase.created_at >= period_start,
-            FraudCase.created_at <= period_end
+            FraudCase.created_at < period_end + timedelta(days=1)      # end date is inclusive
         ).all()
-        filename = f"defenceiq_{org.id}_{dt.utcnow().strftime('%Y%m%d%H%M%S')}.pdf"
-        output_path = os.path.join('/var/www/defenceiq/static/reports', filename)
-        generate_fraud_report(org, cases, report_type, period_start, period_end, output_path)
-        file_path = f'/static/reports/{filename}'
-    except Exception as e:
-        file_path = None
-        flash(f'PDF generation error: {str(e)}', 'error')
+        # Private storage (never under static/, which is served without login); unguessable name.
+        os.makedirs(REPORTS_DIR, exist_ok=True)
+        filename = f"defenceiq_{org.id}_{dt.utcnow().strftime('%Y%m%d%H%M%S')}_{secrets.token_hex(8)}.pdf"
+        generate_fraud_report(org, cases, report_type, period_start, period_end, os.path.join(REPORTS_DIR, filename))
+        file_path = f'reports/{filename}'
+    except Exception:
+        app.logger.exception(f'PDF report generation failed (org {org.id})')
+        flash('The report could not be generated. Please try again or contact support.', 'error')
         return redirect(url_for('reports'))
     report = ComplianceReport(
         org_id=org.id, report_type=report_type,
@@ -1245,8 +1257,9 @@ def download_report(report_id):
         flash('PDF file not available for this report.', 'error')
         return redirect(url_for('reports'))
     from flask import send_file
-    full_path = '/var/www/defenceiq' + report.file_path
-    if not os.path.exists(full_path):
+    # Resolve inside REPORTS_DIR only (also maps legacy '/static/reports/<name>' rows); no path traversal.
+    full_path = os.path.join(REPORTS_DIR, os.path.basename(report.file_path))
+    if not os.path.isfile(full_path):
         flash('PDF file not found on server.', 'error')
         return redirect(url_for('reports'))
     return send_file(full_path, as_attachment=True,

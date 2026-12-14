@@ -22,9 +22,10 @@ RUN pip install --no-deps -r requirements.lock && pip check
 
 COPY --chown=defenceiq:defenceiq . .
 
-# Generated reports (persisted via a volume in compose)
-RUN mkdir -p /var/www/defenceiq/static/reports \
- && chown -R defenceiq:defenceiq /var/www/defenceiq/static/reports \
+# Generated PDF reports: private, outside static/ (persisted via a volume in compose)
+RUN mkdir -p /var/lib/defenceiq/reports \
+ && chown -R defenceiq:defenceiq /var/lib/defenceiq \
+ && chmod 700 /var/lib/defenceiq/reports \
  && chmod 755 /var/www/defenceiq/docker-entrypoint.sh
 
 USER defenceiq
