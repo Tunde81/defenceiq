@@ -1,10 +1,10 @@
-import os, secrets, string, json
+import os, secrets, string, json, threading, time
 from datetime import datetime, timedelta
 from functools import wraps
 from dotenv import load_dotenv
 load_dotenv()
 
-from flask import Flask, render_template, redirect, url_for, flash, request, jsonify, abort
+from flask import Flask, render_template, redirect, url_for, flash, request, jsonify, abort, session
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from flask_mail import Mail, Message
@@ -96,7 +96,7 @@ REPORTS_DIR = os.getenv('REPORTS_DIR', '/var/lib/defenceiq/reports')
 def _verify_target_key():
     """Second limit on email verification, keyed by the account (not the IP), so the 6-digit code
     cannot be brute-forced by spreading guesses over many IPs."""
-    return f"verify-account:{(request.view_args or {}).get('user_id')}"
+    return f"verify-account:{session.get('pending_verify_uid') or 'none'}"
 
 
 # ── Cloudflare Turnstile on /register (fail-closed: no keys = sign-up closed) ─────────────
@@ -131,10 +131,10 @@ VERIFY_MAIL_PER_IP_DAY = int(os.getenv('VERIFY_MAIL_PER_IP_DAY', '10'))
 VERIFY_MAIL_PER_ADDRESS_DAY = int(os.getenv('VERIFY_MAIL_PER_ADDRESS_DAY', '5'))
 
 
-def _verification_email_allowed(email):
+def _verification_email_allowed(email, ip=None):
     import hashlib
     from flask import has_request_context
-    ip = (request.remote_addr if has_request_context() else None) or 'none'
+    ip = ip or (request.remote_addr if has_request_context() else None) or 'none'
     email_hash = hashlib.sha256(email.strip().lower().encode()).hexdigest()
     with db.engine.begin() as conn:
         q = lambda sql, **kw: conn.execute(db.text(sql), kw).scalar() or 0
@@ -373,9 +373,9 @@ def plan_required(feature):
         return decorated
     return decorator
 
-def send_otp_email(user):
+def send_otp_email(user, ip=None):
     """Email a new verification code. Returns False (and sends nothing) if the per-IP/address cap is hit."""
-    if not _verification_email_allowed(user.email):
+    if not _verification_email_allowed(user.email, ip=ip):
         return False
     try:
         otp = ''.join(secrets.choice(string.digits) for _ in range(6))
@@ -389,6 +389,59 @@ def send_otp_email(user):
     except Exception as e:
         app.logger.error(f'Verification email failed: {type(e).__name__}')
         return False
+
+# ── Sign-up without account/organisation enumeration ─────────────────────────────────
+# Every sign-up outcome returns the same response after the same minimum time; all emails are sent in the
+# background (so SMTP latency cannot reveal which path ran) and go only to the address that was entered.
+REGISTER_MIN_SECONDS = float(os.getenv('REGISTER_MIN_SECONDS', '1.5'))
+SITE_URL = os.getenv('SITE_URL', 'https://defenceiq.io').rstrip('/')
+SIGNUP_RESPONSE_MSG = ('If this is a new organisation, we have emailed a 6-digit verification code to the address '
+                       'you entered. Enter it below. If you already have an account, check your email for next steps.')
+
+
+def _run_in_background(fn, *args):
+    def runner():
+        with app.app_context():
+            try:
+                fn(*args)
+            except Exception as e:
+                app.logger.error(f'Background email failed: {type(e).__name__}')
+            finally:
+                db.session.remove()
+    threading.Thread(target=runner, daemon=True).start()
+
+
+def _send_otp_by_id(user_id, ip):
+    user = db.session.get(User, user_id)
+    if user and not user.is_verified:
+        send_otp_email(user, ip=ip)
+
+
+def _send_signup_notice(email, kind, ip):
+    """Tell the owner of the entered address what happened, instead of telling the browser."""
+    if not _verification_email_allowed(email, ip=ip):
+        return
+    if kind == 'account':
+        subject = 'Someone tried to create a DefenceIQ account with your email'
+        body = ('Someone (possibly you) tried to register a new DefenceIQ organisation with this email address, '
+                'but an account already exists for it.\n\n'
+                f'If it was you, sign in at {SITE_URL}/login (you can reset your password there).\n'
+                'If it was not you, you can ignore this email; nothing has changed on your account.\n')
+    else:
+        subject = 'Your organisation may already be on DefenceIQ'
+        body = ('You tried to register a new organisation on DefenceIQ, but an organisation with that name or '
+                'email domain is already registered.\n\n'
+                'Ask an administrator of that organisation to invite you from Settings > Team.\n'
+                f'If you think this is a mistake, reply to this email or visit {SITE_URL}.\n')
+    msg = Message(subject, recipients=[email]); msg.body = body
+    mail.send(msg)
+
+
+def _pad_to(t_start, minimum):
+    remaining = minimum - (time.monotonic() - t_start)
+    if remaining > 0:
+        time.sleep(remaining)
+
 
 # ── AI RISK SCORING ───────────────────────────────────────────────
 def ai_score_case(case):
@@ -838,6 +891,7 @@ def register():
         return render_template('register.html', stripe_key=STRIPE_PUBLISHABLE_KEY,
                                turnstile_site_key='', registration_closed=True)
     if request.method == 'POST':
+        t_start = time.monotonic()
         if not _turnstile_ok(request.form.get('cf-turnstile-response', ''), request.remote_addr):
             flash('Please complete the security check and try again.', 'error')
             return redirect(url_for('register'))
@@ -856,25 +910,34 @@ def register():
         primary_use_case = request.form.get('primary_use_case', '').strip()
         regulatory_body  = request.form.get('regulatory_body', '').strip()
         address          = request.form.get('address', '').strip()
-        if User.query.filter_by(email=email).first():
-            flash('An account with this email already exists. Please sign in.', 'error')
-            return redirect(url_for('register'))
-        email_domain = email.split('@')[-1]
-        existing_org = Organisation.query.filter(
-            db.func.lower(Organisation.name) == org_name.lower()
-        ).first()
-        if existing_org:
-            flash(f'An organisation named "{org_name}" is already registered. If you belong to this organisation, ask your admin to add you.', 'error')
-            return redirect(url_for('register'))
-        domain_user = User.query.filter(
-            User.email.like(f'%@{email_domain}')
-        ).first()
-        if domain_user and email_domain not in ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com']:
-            flash(f'An account from {email_domain} already exists. Your organisation may already be registered — contact your admin.', 'error')
+        # Input validation only (reveals nothing about existing data).
+        if '@' not in email or not org_name:
+            flash('Please enter a valid email address and organisation name.', 'error')
             return redirect(url_for('register'))
         if len(password) < 8:
             flash('Password must be at least 8 characters.', 'error')
             return redirect(url_for('register'))
+
+        # Hash on every path so CPU time is the same whether or not an account is created.
+        pw_hash = generate_password_hash(password)
+        email_domain = email.split('@')[-1]
+        conflict = None
+        if User.query.filter_by(email=email).first():
+            conflict = 'account'
+        elif Organisation.query.filter(db.func.lower(Organisation.name) == org_name.lower()).first():
+            conflict = 'organisation'
+        elif (email_domain not in ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com']
+              and User.query.filter(db.func.lower(User.email).endswith('@' + email_domain.lower(), autoescape=True)).first()):
+            conflict = 'organisation'
+
+        if conflict:
+            app.logger.info(f'Sign-up conflict ({conflict}); notice emailed to the entered address')
+            _run_in_background(_send_signup_notice, email, conflict, request.remote_addr)
+            session['pending_verify_uid'] = None
+            flash(SIGNUP_RESPONSE_MSG, 'success')
+            _pad_to(t_start, REGISTER_MIN_SECONDS)
+            return redirect(url_for('verify_pending'))
+
         org = Organisation(
             name=org_name, sector=sector, country=country, plan='free',
             reg_number=reg_number, website=website, phone=phone,
@@ -885,47 +948,53 @@ def register():
         db.session.flush()
         org.api_key = generate_api_key(org.id, org_name)
         user = User(email=email, full_name=name, role='admin', org_id=org.id, is_verified=False)
-        user.set_password(password)
+        user.password_hash = pw_hash
         db.session.add(user)
         db.session.commit()
-        if send_otp_email(user):
-            flash('Account created! Please check your email for a verification code.', 'success')
-        else:
-            flash('Account created, but we could not send a verification email right now. '
-                  'Use "Send a new code" on the next page in a little while.', 'warning')
-        return redirect(url_for('verify_email', user_id=user.id))
+        _run_in_background(_send_otp_by_id, user.id, request.remote_addr)
+        session['pending_verify_uid'] = user.id
+        flash(SIGNUP_RESPONSE_MSG, 'success')
+        _pad_to(t_start, REGISTER_MIN_SECONDS)
+        return redirect(url_for('verify_pending'))
     return render_template('register.html', stripe_key=STRIPE_PUBLISHABLE_KEY,
                            turnstile_site_key=TURNSTILE_SITE_KEY, registration_closed=False)
 
 @app.route('/verify-email/<int:user_id>', methods=['GET', 'POST'])
+def verify_email(user_id):
+    """Legacy URL: the id in the path is ignored (it used to reveal whether an account existed)."""
+    return redirect(url_for('verify_pending'))
+
+
+@app.route('/verify-email', methods=['GET', 'POST'])
 @limiter.limit("10 per minute; 30 per hour", methods=['POST'])
 @limiter.limit("10 per hour", key_func=_verify_target_key, methods=['POST'])
-def verify_email(user_id):
-    user = db.session.get(User, user_id)
-    if not user:
-        abort(404)
-    if user.is_verified:
+def verify_pending():
+    """Verification for the account held in this session. The page and messages are identical whether or not a
+    real account is pending, so it cannot be used to discover accounts."""
+    uid = session.get('pending_verify_uid')
+    user = db.session.get(User, uid) if uid else None
+    if user and user.is_verified:
+        session.pop('pending_verify_uid', None)
         return redirect(url_for('login'))
     if request.method == 'POST':
         if request.form.get('action') == 'resend':
-            if send_otp_email(user):
-                flash('A new verification code has been sent to your email.', 'success')
-            else:
-                flash('Too many verification emails requested. Please wait and try again later.', 'warning')
-            return redirect(url_for('verify_email', user_id=user.id))
+            if user:
+                _run_in_background(_send_otp_by_id, user.id, request.remote_addr)
+            flash('If an account is waiting for verification, a new code is on its way to its email address.', 'success')
+            return redirect(url_for('verify_pending'))
         otp = request.form.get('otp', '').strip()
-        if (user.otp_code and user.otp_expires_at and user.otp_expires_at > datetime.utcnow()
+        if (user and user.otp_code and user.otp_expires_at and user.otp_expires_at > datetime.utcnow()
                 and secrets.compare_digest(user.otp_code, otp)):
             user.is_verified  = True
             user.otp_code     = None
             user.otp_expires_at = None
             db.session.commit()
+            session.pop('pending_verify_uid', None)
             login_user(user)
             flash('Email verified! Welcome to DefenceIQ.', 'success')
             return redirect(url_for('dashboard'))
-        else:
-            flash('Invalid or expired OTP.', 'error')
-    return render_template('verify_email.html', user=user)
+        flash('Invalid or expired code.', 'error')
+    return render_template('verify_email.html', user=None)
 
 @app.route('/login', methods=['GET', 'POST'])
 @limiter.limit("10 per minute; 30 per hour", methods=['POST'])
@@ -938,8 +1007,9 @@ def login():
         user     = User.query.filter_by(email=email).first()
         if user and user.check_password(password):
             if not user.is_verified:
+                session['pending_verify_uid'] = user.id
                 flash('Please verify your email first.', 'warning')
-                return redirect(url_for('verify_email', user_id=user.id))
+                return redirect(url_for('verify_pending'))
             login_user(user)
             user.last_login = datetime.utcnow()
             db.session.commit()
