@@ -81,7 +81,9 @@ def _csrf_protect():
 @app.errorhandler(CSRFError)
 def _csrf_error(e):
     app.logger.warning(f'CSRF check failed: {request.method} {request.path}')
-    if request.is_json or request.path.startswith('/api/'):
+    # Browser forms get a redirect + message; fetch/XHR/JSON callers get a plain 400 (a redirect would be
+    # followed silently by fetch and look like success).
+    if request.mimetype not in ('application/x-www-form-urlencoded', 'multipart/form-data') or request.path.startswith('/api/'):
         return jsonify({'error': 'CSRF token missing or invalid. Reload the page and try again.'}), 400
     flash('Your session form token expired or was missing. Please try again.', 'error')
     return redirect(request.referrer or url_for('login')), 303
@@ -1180,10 +1182,12 @@ def score_case(case_id):
     org  = current_user.organisation
     if not PLAN_LIMITS.get(org.plan, {}).get('api', False) and org.plan == 'free':
         return jsonify({'error': 'AI scoring requires Professional plan or above'}), 403
+    if not ANTHROPIC_API_KEY:
+        return jsonify({'error': 'AI scoring is not configured on this server.'}), 503
     result = ai_score_case(case)
     if result:
         return jsonify(result)
-    return jsonify({'error': 'Scoring failed'}), 500
+    return jsonify({'error': 'Scoring failed. Please try again later.'}), 502
 
 @app.route('/cases/<int:case_id>/update', methods=['POST'])
 @login_required
