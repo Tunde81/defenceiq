@@ -264,6 +264,9 @@
         <a href="{{ url_for('api_settings') }}" class="nav-item {% if request.endpoint == 'api_settings' %}active{% endif %}">
             <span class="nav-item-icon">⌥</span> API Keys
         </a>
+        <a href="{{ url_for('change_password') }}" class="nav-item {% if request.endpoint == 'change_password' %}active{% endif %}">
+            <span class="nav-item-icon">⚿</span> Password
+        </a>
 
     </nav>
     <div class="sidebar-footer">

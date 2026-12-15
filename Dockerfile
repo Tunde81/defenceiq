@@ -40,4 +40,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
 # Proxy trust: gunicorn reads FORWARDED_ALLOW_IPS from the environment (set it to the reverse proxy's IP,
 # e.g. 172.18.0.250 for Caddy on fa3net; default 127.0.0.1,::1). Never "*". Client IP itself comes from ProxyFix.
 CMD ["gunicorn", "--workers", "2", "--bind", "0.0.0.0:5002", "--timeout", "120", \
-     "--access-logfile", "-", "app:app"]
+     "--control-socket", "/tmp/gunicorn.ctl", "--access-logfile", "-", "app:app"]

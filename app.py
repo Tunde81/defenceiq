@@ -78,6 +78,22 @@ def _csrf_protect():
         csrf.protect()
 
 
+# Endpoints a user who MUST change their password may still reach (everything else redirects to the change page).
+_PASSWORD_CHANGE_ALLOWED = {'change_password', 'logout', 'static'}
+
+
+@app.before_request
+def _enforce_password_change():
+    """Invited users (and admin resets) get force_password_change: no other page until a new password is set."""
+    if request.path.startswith('/api/v1/') or request.endpoint in _PASSWORD_CHANGE_ALLOWED:
+        return None
+    if current_user.is_authenticated and getattr(current_user, 'force_password_change', False):
+        if request.method == 'GET':
+            flash('Please set a new password before continuing.', 'warning')
+        return redirect(url_for('change_password'))
+    return None
+
+
 @app.errorhandler(CSRFError)
 def _csrf_error(e):
     app.logger.warning(f'CSRF check failed: {request.method} {request.path}')
@@ -1029,15 +1045,52 @@ def login():
         if user and user.check_password(password):
             if not user.is_verified:
                 session['pending_verify_uid'] = user.id
-                flash('Please verify your email first.', 'warning')
+                # Send a code now (capped per IP/address): invited users are created unverified and used to land on
+                # the code page with no code ever sent unless they found "Resend".
+                _run_in_background(_send_otp_by_id, user.id, request.remote_addr)
+                flash('Please verify your email first. We have sent a code to your email address.', 'warning')
                 return redirect(url_for('verify_pending'))
             login_user(user)
             user.last_login = datetime.utcnow()
             db.session.commit()
             log_audit(user.org_id, user.id, 'LOGIN', f'Login from {request.remote_addr}')
+            if user.force_password_change:
+                return redirect(url_for('change_password'))
             return redirect(url_for('dashboard'))
         flash('Invalid email or password.', 'error')
     return render_template('login.html')
+
+@app.route('/settings/password', methods=['GET', 'POST'])
+@limiter.limit("10 per minute; 30 per hour", methods=['POST'])
+@login_required
+def change_password():
+    forced = bool(current_user.force_password_change)
+    if request.method == 'POST':
+        current = request.form.get('current_password', '')
+        new = request.form.get('new_password', '')
+        confirm = request.form.get('confirm_password', '')
+        error = None
+        if not current_user.check_password(current):
+            error = 'Your current password is incorrect.'
+        elif len(new) < 8:
+            error = 'The new password must be at least 8 characters.'
+        elif new != confirm:
+            error = 'The new passwords do not match.'
+        elif new == current:
+            error = 'The new password must be different from the current one.'
+        if error:
+            log_audit(current_user.org_id, current_user.id, 'PASSWORD_CHANGE_FAILED', error)
+            flash(error, 'error')
+            return redirect(url_for('change_password'))
+        current_user.set_password(new)
+        current_user.force_password_change = False
+        db.session.commit()
+        log_audit(current_user.org_id, current_user.id, 'PASSWORD_CHANGED',
+                  'Password changed' + (' (required after invite or admin reset)' if forced else ''))
+        flash('Your password has been changed.', 'success')
+        return redirect(url_for('dashboard'))
+    return render_template('change_password.html', forced=forced)
+
 
 @app.route('/logout')
 @login_required
