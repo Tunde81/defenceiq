@@ -50,7 +50,17 @@ app.config['MAIL_PASSWORD'] = os.getenv('MAIL_PASSWORD')
 app.config['MAIL_DEFAULT_SENDER'] = os.getenv('MAIL_DEFAULT_SENDER')
 
 db   = SQLAlchemy(app)
-mail = Mail(app)
+
+class _MailWithText(Mail):
+    """Every email gets a text/plain alternative: when a message has only HTML, the text part is derived from it."""
+    def send(self, message):
+        if getattr(message, "html", None) and not getattr(message, "body", None):
+            from mail_text import html_to_text
+            message.body = html_to_text(message.html)
+        return super().send(message)
+
+
+mail = _MailWithText(app)
 
 # ── Rate limits (shared across gunicorn workers via Redis; form submissions only) ──────────
 _ratelimit_storage = os.getenv('RATELIMIT_STORAGE_URI', '').strip() or 'memory://'
