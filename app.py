@@ -109,19 +109,37 @@ def _registration_open():
     return bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY) or REGISTRATION_ALLOW_WITHOUT_CAPTCHA
 
 
+# Own logger with an INFO handler: under gunicorn the app logger only shows WARNING and above, and every siteverify
+# outcome must be visible in the container log (Cloudflare's dashboard asks whether siteverify is being called).
+import logging as _logging
+_ts_log = _logging.getLogger('defenceiq.turnstile')
+if not _ts_log.handlers:
+    _h = _logging.StreamHandler()
+    _h.setFormatter(_logging.Formatter('%(asctime)s %(name)s %(levelname)s %(message)s'))
+    _ts_log.addHandler(_h)
+    _ts_log.setLevel(_logging.INFO)
+    _ts_log.propagate = False
+
+
 def _turnstile_ok(token, remote_ip):
-    """Server-side Turnstile check; any error = not verified (fail closed)."""
+    """Server-side Turnstile check; any error = not verified (fail closed). One log line per check, outcome only:
+    never the token or the secret."""
     if not (TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY):
         return REGISTRATION_ALLOW_WITHOUT_CAPTCHA
     if not token:
+        _ts_log.info("turnstile: no token submitted (siteverify not called) -> rejected")
         return False
     try:
         import requests as _rq
         r = _rq.post('https://challenges.cloudflare.com/turnstile/v0/siteverify',
                      data={'secret': TURNSTILE_SECRET_KEY, 'response': token, 'remoteip': remote_ip}, timeout=5)
-        return bool(r.json().get('success'))
+        result = r.json()
+        ok = bool(result.get('success'))
+        _ts_log.info("turnstile siteverify: success=%s hostname=%s error_codes=%s",
+                     ok, result.get('hostname') or '-', ','.join(result.get('error-codes') or []) or '-')
+        return ok
     except Exception as e:
-        app.logger.warning(f'Turnstile verification error: {type(e).__name__}')
+        _ts_log.warning(f"turnstile siteverify call failed ({type(e).__name__}) -> rejected (fail closed)")
         return False
 
 
